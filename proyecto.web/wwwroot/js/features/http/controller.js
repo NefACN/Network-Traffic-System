@@ -455,6 +455,7 @@ async function reviewDialog(id) {
         <h3>Atributos de la petición</h3><dl class="ml-details">${FEATURES.filter(([k]) => k in features).map(([k, label, fmt]) => `<dt>${label}</dt><dd>${esc(fmt ? fmt(features[k]) : features[k])}</dd>`).join('')}</dl>
         <form id="ml-review" data-id="${esc(id)}"><h3>Revisión del analista</h3><label>Estado<select name="state">${Object.entries(REVIEW).map(([k, v]) => `<option value="${k}" ${k === current ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
         <label>Observaciones<textarea name="notes" maxlength="2000" placeholder="Qué revisaste y por qué llegaste a esta conclusión">${esc(r.review?.notes ?? '')}</textarea></label>
+        <label class="ml-check"><input type="checkbox" name="origin"> Aplicar también a las alertas sin revisar del mismo origen (<code>${esc(r.subject.slice(0, 16))}</code>) en este análisis. Las ya revisadas no cambian.</label>
         <div class="ml-incident" ${current === 'incident' ? '' : 'hidden'}><label class="ml-check"><input type="checkbox" name="confirmed"> Confirmo que revisé manualmente esta petición y es un incidente.</label>
         <fieldset class="ml-suggestion"><legend>Sugerir concientización (opcional)</legend><label>Sucursal<select name="idSucursal">${options(sucursales, 'idSucursal', 'nombre', 'La de la fuente (si tiene)')}</select></label><label>Área<select name="idArea">${options(areas, 'idArea', 'nombre', 'Todas las áreas')}</select></label><label>Tema<select name="idCategoria">${options(temas, 'idCategoria', 'nombre', 'Sin tema')}</select></label><p>Se creará una sugerencia en «Decisiones preventivas». No se envía nada sin tu decisión.</p></fieldset></div>
         <button class="btn btn-primary">Guardar revisión</button></form>`);
@@ -573,7 +574,7 @@ async function trainingView(active) {
         ...data.jobs.map(j => {
             const m = j.metricas, o = j.opciones, v = versionOf(j);
             return `<tr><td><strong>${esc(j.version ?? 'Sin versión')}</strong><small>Con «${esc(j.source_name)}» · ${date(j.creado_en)}</small></td><td>${versionState(j, v)}${j.error ? `<small class="ml-error-text">${esc(j.error)}</small>` : ''}</td>
-                <td>${m ? `${n(m.clusters)} grupos · ${pct(m.ruido_validacion, 1)} atípicos en evaluación<small>Separación de grupos: ${quality(m.silhouette_validacion)}</small>
+                <td>${m ? `${n(m.clusters)} grupos · ${pct(m.ruido_validacion, 1)} atípicos en evaluación${m.alertas_validacion == null ? '' : ` · ${pct(m.alertas_validacion, 1)} alertas`}<small>Separación de grupos: ${quality(m.silhouette_validacion)}</small>
                     <details><summary>Detalles técnicos</summary><dl class="ml-details"><dt>Muestra</dt><dd>${n(j.registros)} de ${n(j.source_count)} peticiones</dd><dt>Entrenamiento / evaluación</dt><dd>${n(m.n_train)} / ${n(m.n_validacion)}</dd>
                     <dt>Grupos (entrenamiento)</dt><dd>${esc(distribution(m.grupos_train))}</dd><dt>Grupos (evaluación)</dt><dd>${esc(distribution(m.grupos_validacion))}</dd><dt>Atípicos entrenamiento</dt><dd>${pct(m.ruido_train, 1)}</dd>
                     <dt>DBCV aproximado</dt><dd>${m.dbcv_aproximado_train == null ? 'No disponible' : Number(m.dbcv_aproximado_train).toFixed(3)}</dd><dt>Parámetros</dt><dd>Grupo mínimo ${o.min_cluster_size} · vecinos ${o.min_samples} · semilla ${o.seed} · umbral ${o.umbral_alerta}</dd></dl></details>` : '<small>Sin resultados todavía</small>'}</td>
@@ -590,7 +591,7 @@ async function trainingView(active) {
         <div class="http-context">
         <label>Tamaño mínimo de un grupo<input name="minClusterSize" type="number" min="5" max="2000" value="200" required><small>Peticiones parecidas necesarias para formar un patrón.</small></label>
         <label>Mínimo de vecinos<input name="minSamples" type="number" min="1" max="1000" value="20" required><small>Más alto = criterio más estricto y más atípicos.</small></label>
-        <label>Umbral de alerta (0 a 1)<input name="threshold" type="number" min="0" max="1" step="0.01" value="0.80" required><small>Rareza mínima de un atípico para generar alerta.</small></label></div>
+        <label>Umbral de alerta (0 a 1)<input name="threshold" type="number" min="0" max="1" step="0.01" value="0.95" required><small>Alerta si la puntuación de rareza supera este valor, pertenezca o no la petición a un grupo.</small></label></div>
         <details class="ml-advanced"><summary>Opciones avanzadas</summary><div class="http-context"><label>Máximo de peticiones de la muestra<input name="maxRecords" type="number" min="100" max="30000" value="20000" required></label><label>Semilla de muestreo<input name="seed" type="number" min="0" max="2147483647" value="42" required></label></div></details>
         <p id="ml-training-source" class="ml-caption"></p><div class="ml-actions"><button class="btn btn-primary" ${!data.sources.length || trainingBusy ? 'disabled' : ''}>Ejecutar ajuste</button></div></form>
         ${!data.sources.length ? '<p class="ml-empty">No hay datos elegibles. Registra una fuente de monitoreo en tiempo real o termina un análisis histórico con al menos 100 peticiones.</p>' : ''}${trainingBusy ? '<p role="status" class="ml-caption">Hay un ajuste en curso; el estado se actualiza automáticamente.</p>' : ''}`,
@@ -899,18 +900,21 @@ async function submit(event) {
             toast('Versión activa actualizada.');
         }
         if (form.id === 'ml-review') {
-            await MlApi.review(form.dataset.id, {
+            const body = {
                 state: data.get('state'),
                 notes: data.get('notes'),
                 confirmIncident: data.has('confirmed'),
                 idSucursal: optionalNumber(data.get('idSucursal')),
                 idArea: optionalNumber(data.get('idArea')),
                 idCategoria: optionalNumber(data.get('idCategoria'))
-            });
+            };
+            const batch = data.has('origin') ? await MlApi.reviewOrigin(form.dataset.id, body) : null;
+            if (!batch) await MlApi.review(form.dataset.id, body);
             modal.close();
+            const scope = batch ? `Revisión aplicada a ${n(batch.revisadas)} ${batch.revisadas === 1 ? 'petición' : 'peticiones'} del origen.` : '';
             toast(data.get('state') === 'incident'
-                ? 'Incidente confirmado. Se registró una sugerencia en «Decisiones preventivas».'
-                : 'Revisión guardada.');
+                ? `${scope} Incidente confirmado. Se registró una sugerencia en «Decisiones preventivas».`.trim()
+                : scope || 'Revisión guardada.');
         }
     } catch (error) {
         toast(error.message, 'error');

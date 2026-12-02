@@ -9,7 +9,7 @@ public sealed record StartModelTrainingRequest(
     [Range(1, 1000)] int MinSamples = 20,
     [Range(100, 30000)] int MaxRecords = 20000,
     [Range(0, int.MaxValue)] int Seed = 42,
-    [Range(0d, 1d)] double Threshold = .8,
+    [Range(0d, 1d)] double Threshold = .95,
     // periodo opcional para ajustar dentro de una ventana temporal
     DateTime? Desde = null, DateTime? Hasta = null);
 

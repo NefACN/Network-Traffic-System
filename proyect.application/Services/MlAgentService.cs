@@ -107,7 +107,7 @@ public sealed class MlAgentService(IApplicationDbContext db, IModelAnalysisClien
                     var row = batch.Records[i];
 
                     if (!double.IsFinite(p.Score) || !double.IsFinite(p.Strength) || p.Strength is < 0 or > 1 || p.Cluster < -1 ||
-                        p.Noise != (p.Cluster == -1) || p.Candidate != (p.Noise && p.Score > p.Threshold))
+                        p.Noise != (p.Cluster == -1) || !ReglaAlerta.Coherente(p.Candidate, p.Noise, p.Score, p.Threshold))
                         throw new BusinessRuleException("El servicio devolvió una predicción inconsistente.");
 
                     db.Set<HttpAnalysisResult>().Add(new HttpAnalysisResult {
@@ -122,7 +122,7 @@ public sealed class MlAgentService(IApplicationDbContext db, IModelAnalysisClien
                         Strength = p.Strength,
                         AnomalyScore = p.Score,
                         Noise = p.Noise,
-                        Candidate = p.Candidate,
+                        Candidate = ReglaAlerta.EsAlerta(p.Score, p.Threshold),
                         Threshold = p.Threshold,
                         Features = JsonSerializer.Serialize(row.Features)
                     });

@@ -155,4 +155,15 @@ public sealed class MlController(MlService service, MlAgentService agent, MlRepo
             );
         return NoContent();
     }
+
+    // revision en lote: la peticion elegida y las alertas aun sin revisar del mismo origen en el mismo analisis
+    [HttpPut("ml/results/{id:long}/review/origin")]
+    public async Task<IActionResult> ReviewOrigin(long id, ReviewHttpRequest request, CancellationToken ct)
+    {
+        var revisadas = await service.ReviewOriginAsync(id, request, UserId, ct);
+        await auditoria.RegistrarAsync("RevisarOrigenHttp", true, UserId, entidad: "HttpAnalysisResult", idEntidadAfectada: id.ToString(),
+            detalles: new { request.State, revisadas }
+            );
+        return Ok(new { revisadas });
+    }
 }

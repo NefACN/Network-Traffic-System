@@ -43,7 +43,7 @@ public sealed class MlLiveService(IApplicationDbContext db)
 
         // las candidatas se cuentan como ruido en el indice de ejecucion
         var candidates = recent.Count == 0 ? 0 : await db.Set<HttpAnalysisResult>().AsNoTracking()
-            .LongCountAsync(r => recent.Contains(r.ExecutionId) && r.Noise && r.Candidate, ct);
+            .LongCountAsync(r => recent.Contains(r.ExecutionId) && r.Candidate, ct);
 
         var reviews = await db.Set<HttpAnalysisReview>().AsNoTracking().GroupBy(_ => 1)
             .Select(g => new {

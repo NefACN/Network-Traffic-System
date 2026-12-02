@@ -41,7 +41,8 @@ public sealed class MlReportingService(IApplicationDbContext db, MlService ml)
             throw new BusinessRuleException("Selecciona una ejecucion de analisis.");
 
         var q = ml.ResultsIn(id, from, to);
-        var noise = q.Where(x => x.Noise);
+        // atypical behaviour includes alerts inside a cluster (score above the threshold)
+        var noise = q.Where(x => x.Noise || x.Candidate);
         var totals = await q.GroupBy(_ => 1).Select(g => new {
             total = g.LongCount(),
             noise = g.LongCount(x => x.Noise),

@@ -36,6 +36,8 @@ public static class DependencyInjection
 
         services.AddScoped<ResultadosPreventivosService>();
 
+        services.AddScoped<ReportesBaseDatosService>();
+
         services.AddScoped<ReportesService>();
 
         services.AddScoped<GamificacionService>();

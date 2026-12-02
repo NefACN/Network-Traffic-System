@@ -40,6 +40,7 @@ export const MlApi = {
     correlations: (id, period = {}) => get(`/ml/analyses/${id}/correlations?${query(period)}`),
     compare: params => get(`/ml/comparisons?${query(params)}`),
     review: (id, body) => get(`/ml/results/${id}/review`, { method: 'PUT', body }),
+    reviewOrigin: (id, body) => get(`/ml/results/${id}/review/origin`, { method: 'PUT', body }),
 };
 
 const postUpload = body => get('/http-datasets/validations', { method: 'POST', body, timeoutMs: 600000 });

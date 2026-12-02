@@ -239,7 +239,7 @@ public sealed class MlService(
                 .FirstOrDefault(),
 
             noise = db.Set<HttpAnalysisResult>().LongCount(r => r.ExecutionId == x.Id && r.Noise),
-            candidates = db.Set<HttpAnalysisResult>().LongCount(r => r.ExecutionId == x.Id && r.Noise && r.Candidate)
+            candidates = db.Set<HttpAnalysisResult>().LongCount(r => r.ExecutionId == x.Id && r.Candidate)
         });
 
     public async Task ControlAsync(Guid id, bool resume, CancellationToken ct)
@@ -461,7 +461,10 @@ public sealed class MlService(
         return new { comparable = warnings.Count == 0, warnings, notes, left = a, right = b };
     }
 
-    public async Task ReviewAsync(long id, ReviewHttpRequest request, int user, CancellationToken ct)
+    private sealed record ReviewTarget(Guid ExecutionId, string Subject, string Route, string Method, int Status, double AnomalyScore, int? Sucursal);
+
+    // valida la solicitud y el resultado ancla; comun a la revision individual y a la del origen
+    private async Task<ReviewTarget> ReviewTargetAsync(long id, ReviewHttpRequest request, CancellationToken ct)
     {
         if (!new[] { "pending", "in_review", "benign", "incident" }.Contains(request.State))
             throw new BusinessRuleException("Estado de revisión inválido.");
@@ -469,20 +472,21 @@ public sealed class MlService(
             throw new BusinessRuleException("Confirma la revisión manual y registra una observación de al menos 10 caracteres.");
 
         var result = await db.Set<HttpAnalysisResult>().AsNoTracking().Where(x => x.Id == id)
-            .Select(x => new {
+            .Select(x => new ReviewTarget(
+                x.ExecutionId,
+                x.Subject,
                 x.Route,
                 x.Method,
                 x.Status,
                 x.AnomalyScore,
-                x.OccurredAt,
-                sucursal = db.Set<HttpDataset>()
+                db.Set<HttpDataset>()
                     .Where(d => d.Id == db.Set<MlExecution>()
                         .Where(j => j.Id == x.ExecutionId)
                         .Select(j => j.DatasetId)
                         .First())
                     .Select(d => d.IdSucursal)
-                    .FirstOrDefault()
-            }).SingleOrDefaultAsync(ct)
+                    .FirstOrDefault()))
+            .SingleOrDefaultAsync(ct)
             ?? throw new BusinessRuleException("Resultado no encontrado.", BusinessError.NotFound);
 
         if (request.IdSucursal.HasValue && !await db.Sucursales.AnyAsync(s => s.Id_Sucursal == request.IdSucursal, ct))
@@ -491,6 +495,54 @@ public sealed class MlService(
             throw new BusinessRuleException("El área no existe.");
         if (request.IdCategoria.HasValue && !await db.CategoriasPregunta.AnyAsync(c => c.IdCategoria == request.IdCategoria, ct))
             throw new BusinessRuleException("El tema no existe.");
+        return result;
+    }
+
+    public const int MaxRevisionesOrigen = 20_000;
+
+    /// <summary>
+    /// Applies the review to the selected request and to every alert of the same origin in the same analysis that
+    /// no analyst has reviewed yet (no review or still pending). Reviews already decided are kept. A confirmed
+    /// batch records a single preventive evidence instead of one per request.
+    /// </summary>
+    public async Task<int> ReviewOriginAsync(long id, ReviewHttpRequest request, int user, CancellationToken ct)
+    {
+        var target = await ReviewTargetAsync(id, request, ct);
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var ids = await db.Set<HttpAnalysisResult>().AsNoTracking()
+            .Where(r => r.ExecutionId == target.ExecutionId && r.Subject == target.Subject && (r.Id == id
+                || (r.Candidate && !db.Set<HttpAnalysisReview>().Any(v => v.ResultId == r.Id && v.State != "pending"))))
+            .Select(r => r.Id).Take(MaxRevisionesOrigen + 1).ToListAsync(ct);
+        if (ids.Count > MaxRevisionesOrigen)
+            throw new BusinessRuleException($"El origen tiene más de {MaxRevisionesOrigen:N0} alertas pendientes. Acota el periodo del análisis y revísalas por partes.");
+
+        var existing = await db.Set<HttpAnalysisReview>().Where(v => ids.Contains(v.ResultId)).ToDictionaryAsync(v => v.ResultId, ct);
+        var wasIncident = existing.TryGetValue(id, out var previous) && previous.State == "incident";
+        var now = DateTime.UtcNow;
+        var notes = request.Notes?.Trim() ?? "";
+        foreach (var resultId in ids)
+        {
+            if (!existing.TryGetValue(resultId, out var review))
+                db.Set<HttpAnalysisReview>().Add(review = new HttpAnalysisReview { ResultId = resultId });
+            review.State = request.State;
+            review.Notes = notes;
+            review.AnalystId = user;
+            review.UpdatedAt = now;
+        }
+        await db.SaveChangesAsync(ct);
+
+        if (request.State == "incident" && (ids.Count > 1 || !wasIncident))
+            await sugerencias.SugerirAsync("http", request.IdSucursal ?? target.Sucursal, request.IdArea, request.IdCategoria, $"http-origen:{target.ExecutionId:N}:{target.Subject}",
+                $"Anomalías HTTP confirmadas desde un mismo origen: {ids.Count} alertas, p. ej. {target.Method} {target.Route} (respuesta {target.Status}, score {target.AnomalyScore:0.###})", ct);
+
+        await tx.CommitAsync(ct);
+        return ids.Count;
+    }
+
+    public async Task ReviewAsync(long id, ReviewHttpRequest request, int user, CancellationToken ct)
+    {
+        var result = await ReviewTargetAsync(id, request, ct);
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var review = await db.Set<HttpAnalysisReview>().FindAsync([id], ct);
@@ -509,7 +561,7 @@ public sealed class MlService(
 
         // ciclo cerrado: un incidente confirmado genera una sugerencia para la sucursal afectada
         if (request.State == "incident" && anterior != "incident")
-            await sugerencias.SugerirAsync("http", request.IdSucursal ?? result.sucursal, request.IdArea, request.IdCategoria, $"http:{id}",
+            await sugerencias.SugerirAsync("http", request.IdSucursal ?? result.Sucursal, request.IdArea, request.IdCategoria, $"http:{id}",
                 $"Anomalía HTTP confirmada: {result.Method} {result.Route} (respuesta {result.Status}, score {result.AnomalyScore:0.###})", ct);
 
         await tx.CommitAsync(ct);
@@ -521,8 +573,9 @@ public sealed class MlService(
     {
         await FindAsync(id, ct);
 
+        // atypical behaviour includes alerts inside a cluster (score above the threshold)
         return await ResultsIn(id, from, to)
-            .Where(x => x.Noise)
+            .Where(x => x.Noise || x.Candidate)
             .GroupBy(x => x.Subject)
             .Where(g => g.Count() > 1)
             .Select(g => new {

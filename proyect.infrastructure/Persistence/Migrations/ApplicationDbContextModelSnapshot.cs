@@ -106,6 +106,74 @@ namespace proyect.infrastructure.Persistence.Migrations
                     b.ToTable("usuario_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("proyect.domain.Entidades.ActividadColaboradorVista", b =>
+                {
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<string>("Area")
+                        .HasColumnType("text")
+                        .HasColumnName("area");
+
+                    b.Property<int>("Clics")
+                        .HasColumnType("integer")
+                        .HasColumnName("clics");
+
+                    b.Property<int>("CursosAprobados")
+                        .HasColumnType("integer")
+                        .HasColumnName("cursos_aprobados");
+
+                    b.Property<int>("CursosCompletados")
+                        .HasColumnType("integer")
+                        .HasColumnName("cursos_completados");
+
+                    b.Property<int>("CyberScore")
+                        .HasColumnType("integer")
+                        .HasColumnName("cyber_score");
+
+                    b.Property<int>("EnviosRecibidos")
+                        .HasColumnType("integer")
+                        .HasColumnName("envios_recibidos");
+
+                    b.Property<int?>("IdArea")
+                        .HasColumnType("integer")
+                        .HasColumnName("id_area");
+
+                    b.Property<int?>("IdSucursal")
+                        .HasColumnType("integer")
+                        .HasColumnName("id_sucursal");
+
+                    b.Property<int>("IdUsuario")
+                        .HasColumnType("integer")
+                        .HasColumnName("id_usuario");
+
+                    b.Property<string>("NombreCompleto")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("nombre_completo");
+
+                    b.Property<int>("PuntosEducativos")
+                        .HasColumnType("integer")
+                        .HasColumnName("puntos_educativos");
+
+                    b.Property<int>("Reportes")
+                        .HasColumnType("integer")
+                        .HasColumnName("reportes");
+
+                    b.Property<string>("Sucursal")
+                        .HasColumnType("text")
+                        .HasColumnName("sucursal");
+
+                    b.Property<DateTime?>("UltimaActividad")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ultima_actividad");
+
+                    b.ToTable((string)null);
+
+                    b.ToView("vw_actividad_colaboradores", (string)null);
+                });
+
             modelBuilder.Entity("proyect.domain.Entidades.ActividadEducativa", b =>
                 {
                     b.Property<int>("Id")
@@ -2523,6 +2591,137 @@ namespace proyect.infrastructure.Persistence.Migrations
                     b.HasIndex("IdSucursal");
 
                     b.ToTable("respuestas_encuesta", (string)null);
+                });
+
+            modelBuilder.Entity("proyect.domain.Entidades.ResumenCampaniaVista", b =>
+                {
+                    b.Property<int>("Aceptados")
+                        .HasColumnType("integer")
+                        .HasColumnName("aceptados");
+
+                    b.Property<int>("Aperturas")
+                        .HasColumnType("integer")
+                        .HasColumnName("aperturas");
+
+                    b.Property<int>("Capacitaciones")
+                        .HasColumnType("integer")
+                        .HasColumnName("capacitaciones");
+
+                    b.Property<int>("Clics")
+                        .HasColumnType("integer")
+                        .HasColumnName("clics");
+
+                    b.Property<int>("Credenciales")
+                        .HasColumnType("integer")
+                        .HasColumnName("credenciales");
+
+                    b.Property<int>("Envios")
+                        .HasColumnType("integer")
+                        .HasColumnName("envios");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("estado");
+
+                    b.Property<string>("EstadoAprobacion")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("estado_aprobacion");
+
+                    b.Property<DateTime?>("FechaFinProgramada")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_fin_programada");
+
+                    b.Property<DateTime?>("FechaFinalizacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_finalizacion");
+
+                    b.Property<DateTime?>("FechaInicioProgramada")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_inicio_programada");
+
+                    b.Property<int>("IdCampania")
+                        .HasColumnType("integer")
+                        .HasColumnName("id_campania");
+
+                    b.Property<int>("Participantes")
+                        .HasColumnType("integer")
+                        .HasColumnName("participantes");
+
+                    b.Property<int>("Reportes")
+                        .HasColumnType("integer")
+                        .HasColumnName("reportes");
+
+                    b.Property<decimal?>("TasaClic")
+                        .HasColumnType("numeric")
+                        .HasColumnName("tasa_clic");
+
+                    b.Property<decimal?>("TasaReporte")
+                        .HasColumnType("numeric")
+                        .HasColumnName("tasa_reporte");
+
+                    b.Property<string>("TipoEvaluacion")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("tipo_evaluacion");
+
+                    b.Property<string>("Titulo")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("titulo");
+
+                    b.ToTable((string)null);
+
+                    b.ToView("vw_resumen_campanias", (string)null);
+                });
+
+            modelBuilder.Entity("proyect.domain.Entidades.RiesgoAreaVista", b =>
+                {
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<string>("Area")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("area");
+
+                    b.Property<int>("Clics")
+                        .HasColumnType("integer")
+                        .HasColumnName("clics");
+
+                    b.Property<int>("ColaboradoresActivos")
+                        .HasColumnType("integer")
+                        .HasColumnName("colaboradores_activos");
+
+                    b.Property<int>("Credenciales")
+                        .HasColumnType("integer")
+                        .HasColumnName("credenciales");
+
+                    b.Property<int>("Envios")
+                        .HasColumnType("integer")
+                        .HasColumnName("envios");
+
+                    b.Property<int>("IdArea")
+                        .HasColumnType("integer")
+                        .HasColumnName("id_area");
+
+                    b.Property<int>("Reportes")
+                        .HasColumnType("integer")
+                        .HasColumnName("reportes");
+
+                    b.Property<decimal?>("TasaClic")
+                        .HasColumnType("numeric")
+                        .HasColumnName("tasa_clic");
+
+                    b.Property<decimal?>("TasaReporte")
+                        .HasColumnType("numeric")
+                        .HasColumnName("tasa_reporte");
+
+                    b.ToTable((string)null);
+
+                    b.ToView("vw_riesgo_por_area", (string)null);
                 });
 
             modelBuilder.Entity("proyect.domain.Entidades.Rol", b =>

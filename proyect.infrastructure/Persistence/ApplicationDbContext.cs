@@ -56,6 +56,7 @@ namespace proyect.infrastructure.Persistence
             builder.ConfigureGobernanza();
             builder.ConfigureCicloHttp();
             builder.ConfigurePrograma();
+            builder.ConfigureVistasReportes();
 
             builder.Entity<ApplicationUser>(entity =>
             {
