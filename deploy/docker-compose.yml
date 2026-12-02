@@ -1,0 +1,111 @@
+name: dismac
+
+x-reinicio: &reinicio
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+services:
+  db:
+    <<: *reinicio
+    image: postgres:16
+    environment:
+      POSTGRES_DB: DISMATEC
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en deploy/.env}
+    volumes: [db_datos:/var/lib/postgresql/data]
+    ports: ["${DB_PUBLICACION:-127.0.0.1:5433}:5432"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d DISMATEC"], interval: 10s, timeout: 5s, retries: 10 }
+    networks: [interna]
+
+  migraciones:
+    build: { context: .., dockerfile: deploy/docker/migraciones.Dockerfile }
+    image: dismac-migraciones:latest
+    # La cadena va en el entorno, no en los argumentos: así no aparece en `ps` del host.
+    environment:
+      ConnectionStrings__PostgreSQL: Host=db;Port=5432;Database=DISMATEC;Username=postgres;Password=${POSTGRES_PASSWORD};Gss Encryption Mode=Disable
+    depends_on: { db: { condition: service_healthy } }
+    restart: "no"
+    networks: [interna]
+
+  dismac-api:
+    <<: *reinicio
+    build: { context: .., dockerfile: proyecto.api/Dockerfile }
+    image: dismac-api:latest
+    depends_on:
+      migraciones: { condition: service_completed_successfully }
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__PostgreSQL: Host=db;Port=5432;Database=DISMATEC;Username=postgres;Password=${POSTGRES_PASSWORD};Gss Encryption Mode=Disable
+      Jwt__Key: ${JWT_KEY:?Define JWT_KEY}
+      Cors__AllowedOrigins__0: https://${DOMINIO:?Define DOMINIO}
+      Frontend__BaseUrl: https://${DOMINIO}
+      Api__PublicBaseUrl: https://${DOMINIO}
+      DataProtection__KeysPath: /data/keys
+      Ml__BaseUrl: ${ML_BASE_URL:-http://api-model:7860}
+      Ml__ApiKey: ${ML_API_KEY:?Define ML_API_KEY (igual a API_KEY de API_MODEL)}
+      Ml__AgentKey: ${ML_AGENT_KEY:?Define ML_AGENT_KEY (32+ caracteres)}
+      Ml__StoragePath: /data/http
+      Ml__MaxFileBytes: ${ML_MAX_FILE_BYTES:-2000000000}
+      Ml__SeudonimoClave: ${ML_SEUDONIMO_CLAVE:-}
+      Proxy__RedConfiable: ${RED_PUERTA:-172.30.0.1}/32
+      Brevo__ApiKey: ${BREVO_API_KEY:-}
+      Brevo__EmailRemitente: ${BREVO_REMITENTE:-}
+      Brevo__NombreRemitente: ${BREVO_NOMBRE:-DISMAC}
+    volumes: [api_datos:/data]
+    ports: ["${API_PUBLICACION:-127.0.0.1:5016}:8080"]
+    # Sin curl en la imagen: bash abre el puerto y comprueba que /health responde 200 (incluye la conexión a PostgreSQL).
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks: [interna, modelo]
+
+  dismac-web:
+    <<: *reinicio
+    build: { context: .., dockerfile: proyecto.web/Dockerfile }
+    image: dismac-web:latest
+    depends_on:
+      dismac-api: { condition: service_healthy }
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Api__BaseUrl: https://${DOMINIO}/api
+      Proxy__RedConfiable: ${RED_PUERTA:-172.30.0.1}/32
+    ports: ["${WEB_PUBLICACION:-127.0.0.1:5266}:8080"]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET / HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks: [interna]
+
+  agente:
+    <<: *reinicio
+    profiles: [agente]
+    build: { context: .., dockerfile: deploy/docker/agente.Dockerfile }
+    image: dismac-agente:latest
+    depends_on:
+      dismac-api: { condition: service_healthy }
+    environment:
+      Ml__AgentKey: ${ML_AGENT_KEY}
+      Ml__BackendUrl: http://dismac-api:8080/api   
+      AGENTE_LOG: ${AGENTE_LOG:-dismac_access.log}
+      AGENTE_EJECUCION: ${AGENTE_EJECUCION:-}
+      AGENTE_SOLO_NUEVOS: ${AGENTE_SOLO_NUEVOS:-1}   
+    volumes: ["${AGENTE_DIR_LOGS:-/var/log/nginx}:/logs:ro", "agente_cola:/var/lib/dismac-agente"]
+    group_add: ["${AGENTE_GID_LOGS:-4}"]
+    networks: [interna]
+
+networks:
+  interna:
+    ipam: { config: [{ subnet: "${RED_SUBRED:-172.30.0.0/24}", gateway: "${RED_PUERTA:-172.30.0.1}" }] }
+  modelo:
+    external: true
+    name: ${RED_MODELO:-api-model-net}
+
+volumes:
+  db_datos:
+  api_datos:
+  agente_cola:

@@ -1,0 +1,8 @@
+# Fragmento para el server { } del SITIO QUE QUIERES ANALIZAR (no DISMAC).
+# Un access_log propio con el formato dismac; este es el archivo que sigue el agente.
+access_log /var/log/nginx/sitio.access.log dismac;
+
+# Si hay un proxy/CDN delante (p. ej. Cloudflare), $remote_addr sería la IP del proxy.
+# Configura real_ip con los rangos oficiales del proveedor, por ejemplo:
+# set_real_ip_from 173.245.48.0/20;   # ... resto de rangos publicados
+# real_ip_header CF-Connecting-IP;

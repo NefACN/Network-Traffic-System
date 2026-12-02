@@ -1,0 +1,18 @@
+# Overlay for a Caddy container on a shared network (COMPOSE_FILE=docker-compose.yml:docker-compose.caddy.yml).
+# Docker Compose registers the service name as a DNS name on every network a service joins, so the services are
+# called dismac-api / dismac-web: generic names such as "api" or "web" would collide with other projects on the
+# shared network and Caddy would round-robin between both.
+services:
+  dismac-api:
+    networks: [interna, modelo, proxy]
+    environment:
+      Proxy__RedConfiable: ${RED_PUERTA:-172.30.0.1}/32,${RED_PROXY_SUBRED:?Define RED_PROXY_SUBRED (subred de la red de Caddy)}
+  dismac-web:
+    networks: [interna, proxy]
+    environment:
+      Proxy__RedConfiable: ${RED_PUERTA:-172.30.0.1}/32,${RED_PROXY_SUBRED}
+
+networks:
+  proxy:
+    external: true
+    name: ${RED_PROXY:-app-net}

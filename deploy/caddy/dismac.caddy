@@ -1,0 +1,32 @@
+# Bloque de Caddy para DISMAC. Añádelo a tu Caddyfile y sustituye dismac.TU-DOMINIO por el subdominio real
+# (con su registro DNS A hacia la VPS). Caddy obtiene el certificado HTTPS solo y añade X-Forwarded-For/Proto.
+#
+# Caddy en Docker en la red compartida (app-net) con docker-compose.caddy.yml: usa los nombres dismac-api / dismac-web.
+# Caddy instalado en el host: cambia dismac-api:8080 por 127.0.0.1:5016 y dismac-web:8080 por 127.0.0.1:5266.
+
+www.dismac.TU-DOMINIO {
+	redir https://dismac.TU-DOMINIO{uri} permanent
+}
+
+dismac.TU-DOMINIO {
+	encode gzip
+
+	# Subida de logs históricos (hasta 2 GB).
+	request_body {
+		max_size 2GB
+	}
+
+	# Endpoints del agente: solo por la red interna de Docker, nunca desde Internet.
+	# Debe ser un handle propio: un "respond" suelto se evalúa después de "handle" y nunca se aplicaría.
+	handle /api/internal/* {
+		respond 404
+	}
+
+	handle /api/* {
+		reverse_proxy dismac-api:8080
+	}
+
+	handle {
+		reverse_proxy dismac-web:8080
+	}
+}
